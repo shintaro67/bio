@@ -1,0 +1,61 @@
+services:
+  postgres:
+    build: ./docker/postgres
+    container_name: biodb-postgres
+    command: >
+      postgres 
+      -c log_statement=all 
+      -c log_duration=on
+      -c log_line_prefix='%m [%p] '
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./SQL:/home/user/SQL
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: postgres
+    restart: always
+
+  php:
+    build: ./docker/php
+    container_name: biodb-php
+    ports:
+      - "127.0.0.1:80:80"
+    volumes:
+      - ./html:/html
+      # セッション・Apacheログをメモリ上に配置（WSL2 VHDXへの書き込みを防止）
+      - type: tmpfs
+        target: /tmp
+        tmpfs:
+          size: 134217728  # 128MB
+      - type: tmpfs
+        target: /var/log/apache2
+        tmpfs:
+          size: 67108864  # 64MB
+    depends_on:
+      - postgres
+    restart: always
+
+  nextjs:
+    build: ./docker/nextjs
+    container_name: biodb-nextjs
+    working_dir: /app
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./my-app:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgresql://user:password@postgres:5432/demo
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+    tty: true
+    restart: always
+
+volumes:
+  pgdata:
